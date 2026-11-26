@@ -4,7 +4,7 @@ service cloud.firestore {
     function isStaff() {
       return request.auth != null
         && request.auth.uid in [
-          'REPLACE_WITH_STAFF_AUTH_UID'
+          'RPlF0xq0lEQms692cU2andn3Itl1'
         ];
     }
 
