@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Café Corner Staff</title>
+<style>
+body{margin:0;padding:18px;color:#3b1d0c;font-family:Georgia,serif;background:#efd4a2}main{max-width:1000px;margin:auto}.panel,.order,.stat{background:#fff8e8;border:1px solid #d3ad77;border-radius:12px;padding:14px;margin:12px 0}input,select{padding:11px;border:1px solid #c9a575;border-radius:8px;margin:6px;width:95%;font:1rem Georgia}button{padding:10px 14px;border:0;border-radius:8px;cursor:pointer}.primary{background:#542b13;color:#fff0d0;width:100%}.danger{background:#f2d3c8}.stats{display:flex;gap:10px;flex-wrap:wrap}.stat{flex:1;min-width:130px}.toolbar,.head,.foot{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.notice{background:#f2e1bd;padding:10px;overflow-wrap:anywhere}.hidden{display:none!important}
+</style></head><body><main><h1>Café Corner — Staff Dashboard</h1>
+<section id="login" class="panel"><h2>Staff Login</h2><input id="email" type="email" placeholder="Staff email"><input id="password" type="password" placeholder="Password"><button id="loginBtn" class="primary">Sign In</button><p id="msg"></p></section>
+<section id="dash" class="hidden"><div class="toolbar"><h2>Orders</h2><button id="logout">Sign Out</button></div><div class="panel"><b>Your staff UID (add this to firestore.rules):</b><p id="uid" class="notice"></p></div><div class="stats"><div class="stat">Today's orders <h2 id="count">0</h2></div><div class="stat">Today's sales <h2 id="sales">₹0</h2></div><div class="stat">Pending <h2 id="pending">0</h2></div></div><div class="panel"><label>View date</label><input id="day" type="date"><div id="orders">Loading…</div></div></section></main>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import{getFirestore,collection,onSnapshot,doc,updateDoc,deleteDoc}from"https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import{getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut}from"https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+const firebaseConfig = {
+  apiKey: "AIzaSyBwjT8rpYsHTBpOqkPFdu8684NYIvkm4SA",
+  authDomain: "staff-bbfb1.firebaseapp.com",
+  projectId: "staff-bbfb1",
+  storageBucket: "staff-bbfb1.firebasestorage.app",
+  messagingSenderId: "447019903371",
+  appId: "1:447019903371:web:7013c5fa884a792bee278e",
+  measurementId: "G-F2P79B1YX0"
+};
+const app=initializeApp(firebaseConfig),db=getFirestore(app),auth=getAuth(app),$=x=>document.getElementById(x),money=n=>"₹"+Number(n||0).toLocaleString("en-IN");
+let rows=[],stop=null,ids=new Set(),first=true;
+const dateOf=v=>{let d=v?.toDate?v.toDate():new Date(v||Date.now());return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+function sound(){try{let c=new(window.AudioContext||window.webkitAudioContext)();[660,880,660].forEach((f,i)=>{let o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(.001,c.currentTime+i*.18);g.gain.exponentialRampToValueAtTime(.12,c.currentTime+i*.18+.03);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+i*.18+.14);o.start(c.currentTime+i*.18);o.stop(c.currentTime+i*.18+.15)})}catch{}}
+function draw(){let day=$("day").value||dateOf(new Date()),today=dateOf(new Date()),todays=rows.filter(o=>(o.date||dateOf(o.createdAt))===today),view=rows.filter(o=>(o.date||dateOf(o.createdAt))===day);$("count").textContent=todays.length;$("sales").textContent=money(todays.reduce((a,o)=>a+Number(o.total||0),0));$("pending").textContent=todays.filter(o=>o.status!=="Completed").length;
+$("orders").innerHTML=view.length?view.map(o=>`<article class="order"><div class="head"><b>${o.orderId||o.id} · Table ${o.table}</b><b>${o.status}</b></div><p>${o.createdAt?.toDate?o.createdAt.toDate().toLocaleString():""} · ${o.payment} · ${o.phone}</p><ul>${(o.items||[]).map(i=>`<li>${i.name} × ${i.qty} — ${money(i.price*i.qty)}</li>`).join("")}</ul><div class="foot"><b>${money(o.total)}</b><div><select data-status="${o.id}"><option ${o.status==="New"?"selected":""}>New</option><option ${o.status==="Preparing"?"selected":""}>Preparing</option><option ${o.status==="Ready"?"selected":""}>Ready</option><option ${o.status==="Completed"?"selected":""}>Completed</option></select><button class="danger" data-del="${o.id}">Delete</button></div></div></article>`).join(""):"<p>No orders for this date.</p>";
+document.querySelectorAll("[data-status]").forEach(s=>s.onchange=()=>updateDoc(doc(db,"orders",s.dataset.status),{status:s.value}).catch(e=>alert(e.message)));document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{if(confirm("Delete this order?"))deleteDoc(doc(db,"orders",b.dataset.del)).catch(e=>alert(e.message))})}
+function listen(){if(stop)stop();stop=onSnapshot(collection(db,"orders"),s=>{let fresh=s.docs.map(d=>({id:d.id,...d.data()}));if(!first&&fresh.some(o=>!ids.has(o.id)))sound();first=false;ids=new Set(fresh.map(o=>o.id));rows=fresh.sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));draw()},e=>$("orders").textContent="Firestore access denied. Check the staff UID in firestore.rules. "+e.message)}
+$("loginBtn").onclick=()=>signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value).catch(e=>$("msg").textContent=e.message);$("logout").onclick=()=>signOut(auth);$("day").value=dateOf(new Date());$("day").onchange=draw;
+onAuthStateChanged(auth,u=>{if(u){$("login").classList.add("hidden");$("dash").classList.remove("hidden");$("uid").textContent=u.uid;listen()}else{if(stop)stop();$("dash").classList.add("hidden");$("login").classList.remove("hidden")}});
+</script></body></html>
